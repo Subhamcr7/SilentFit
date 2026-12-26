@@ -316,6 +316,10 @@ class WatchSession(
             override fun onBytes(bytes: ByteArray, count: Int) {
                 if (gen != generation) return
                 Log.i(TAG, "rx ${count}B: ${bytes.take(minOf(count, 24)).joinToString(" ") { "%02x".format(it) }}")
+                if (settings.value.linkType == "at") {
+                    Log.i(TAG, "at-rx: \"${bytes.take(count).toString(Charsets.ISO_8859_1)}\"")
+                    return
+                }
                 val units = parser.feed(bytes, count)
                 for (u in units) {
                     when (u.kind) {
@@ -351,6 +355,11 @@ class WatchSession(
                 attempts = 0
                 connectedAt = System.currentTimeMillis()
                 startSender()
+                if (settings.value.linkType == "at") {
+                    setPhase(LinkPhase.CONNECTED, "Connected (AT)")
+                    atProbe()
+                    return
+                }
                 setPhase(LinkPhase.HANDSHAKE, "Securing connection")
                 send(Commands.hello())
             }
@@ -434,6 +443,20 @@ class WatchSession(
                     is Outgoing.Cmd -> transmit(item.command)
                     is Outgoing.Exclusive -> item.block()
                 }
+            }
+        }
+    }
+
+    private var atProbeDone = false
+    private fun atProbe() {
+        if (atProbeDone) return
+        atProbeDone = true
+        scope.launch {
+            val cmds = listOf("AT", "ATI", "AT+NAME?", "AT+ADDR?", "AT+VERSION?", "ATE0")
+            cmds.forEach { cmd ->
+                val b = (cmd + "\r").toByteArray(Charsets.ISO_8859_1)
+                withContext(Dispatchers.IO) { link.write(b) }
+                delay(1200)
             }
         }
     }
