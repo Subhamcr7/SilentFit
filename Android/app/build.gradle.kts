@@ -39,6 +39,12 @@ android {
         Properties().apply { f.inputStream().use(::load) }
     }
     signingConfigs {
+        create("stable") {
+            storeFile = rootProject.file("app/silentfit.keystore")
+            storePassword = "silentfit123"
+            keyAlias = "silentfit"
+            keyPassword = "silentfit123"
+        }
         if (keystoreProps != null) create("release") {
             storeFile = file(keystoreProps.getProperty("storeFile"))
             storePassword = keystoreProps.getProperty("storePassword")
@@ -48,11 +54,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("stable")
         }
     }
 

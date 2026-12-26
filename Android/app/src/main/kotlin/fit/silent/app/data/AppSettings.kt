@@ -11,6 +11,7 @@ data class PairedWatch(val name: String, val address: String)
 data class AppSettings(
     val pairedWatch: PairedWatch? = null,
     val linkType: String = "spp",
+    val atCommands: List<String> = emptyList(),
     /** Account id presented to the watch during binding; reuse the NoiseFit id to avoid a factory reset. */
     val accountId: String = "",
     val profile: UserProfile = UserProfile(),

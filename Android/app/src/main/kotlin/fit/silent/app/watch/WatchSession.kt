@@ -460,11 +460,8 @@ class WatchSession(
         atProbeDone = true
         scope.launch {
             delay(1500)
-            val cmds = listOf(
-                "AT", "ATI", "AT+NAME?", "AT+ADDR?", "AT+VERSION?", "AT+GMR?", "AT+CGMM?",
-                "AT+CGSN?", "AT+SN?", "AT+MODEL?", "AT+CSQ?", "AT+CPIN?", "AT+HELP?",
-                "AT+COMMAND?", "ATE0", "ATZ",
-            )
+            val defaultCmds = listOf("AT", "ATI", "AT+NAME?", "AT+ADDR?", "AT+VERSION?", "ATE0")
+            val cmds = settings.value.atCommands.ifEmpty { defaultCmds }
             cmds.forEach { cmd ->
                 val b = (cmd + "\r").toByteArray(Charsets.ISO_8859_1)
                 val ok = withContext(Dispatchers.IO) { link.write(b) }
@@ -482,6 +479,7 @@ class WatchSession(
     }
 
     private suspend fun transmit(c: BerryCommand) {
+        if (settings.value.linkType == "at") { log("AT: skip ${c.label}"); return }
         if (!permits(c)) { log("blocked ${c.label}: not proven on this watch"); return }
         while (acks.tryReceive().isSuccess) Unit
         val frame = BerryFrame.encode(nextSerial, c.event, c.type, c.payload)
