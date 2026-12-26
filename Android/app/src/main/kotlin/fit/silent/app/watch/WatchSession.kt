@@ -317,7 +317,14 @@ class WatchSession(
                 if (gen != generation) return
                 Log.i(TAG, "rx ${count}B: ${bytes.take(minOf(count, 24)).joinToString(" ") { "%02x".format(it) }}")
                 if (settings.value.linkType == "at") {
-                    Log.i(TAG, "at-rx: \"${bytes.decodeToString(0, count)}\"")
+                    val line = bytes.decodeToString(0, count)
+                    Log.i(TAG, "at-rx: \"$line\"")
+                    if (line.contains("AT+BRSF", ignoreCase = true)) {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { link.write("OK\r".toByteArray()) }
+                            Log.i(TAG, "at → OK")
+                        }
+                    }
                     return
                 }
                 val units = parser.feed(bytes, count)
@@ -452,11 +459,17 @@ class WatchSession(
         if (atProbeDone) return
         atProbeDone = true
         scope.launch {
-            val cmds = listOf("AT", "ATI", "AT+NAME?", "AT+ADDR?", "AT+VERSION?", "ATE0")
+            delay(1500)
+            val cmds = listOf(
+                "AT", "ATI", "AT+NAME?", "AT+ADDR?", "AT+VERSION?", "AT+GMR?", "AT+CGMM?",
+                "AT+CGSN?", "AT+SN?", "AT+MODEL?", "AT+CSQ?", "AT+CPIN?", "AT+HELP?",
+                "AT+COMMAND?", "ATE0", "ATZ",
+            )
             cmds.forEach { cmd ->
                 val b = (cmd + "\r").toByteArray(Charsets.ISO_8859_1)
-                withContext(Dispatchers.IO) { link.write(b) }
-                delay(1200)
+                val ok = withContext(Dispatchers.IO) { link.write(b) }
+                Log.i(TAG, "at → $cmd ($ok)")
+                delay(1500)
             }
         }
     }
