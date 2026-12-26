@@ -464,9 +464,11 @@ class WatchSession(
             val defaultCmds = listOf("AT", "ATI", "AT+NAME?", "AT+ADDR?", "AT+VERSION?", "ATE0")
             val cmds = settings.value.atCommands.ifEmpty { defaultCmds }
             cmds.forEach { cmd ->
-                val b = (cmd + "\r").toByteArray(Charsets.ISO_8859_1)
+                val b = if (cmd.startsWith("HEX:")) {
+                    cmd.removePrefix("HEX:").trim().replace(" ", "").chunked(2).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+                } else (cmd + "\r").toByteArray(Charsets.ISO_8859_1)
                 val ok = withContext(Dispatchers.IO) { link.write(b) }
-                Log.i(TAG, "at → $cmd ($ok)")
+                Log.i(TAG, "at → $cmd (${b.size}B, $ok)")
                 delay(1500)
             }
         }
