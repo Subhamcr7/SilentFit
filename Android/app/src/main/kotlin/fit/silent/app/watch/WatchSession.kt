@@ -315,6 +315,7 @@ class WatchSession(
         link.open(target.address, object : fit.silent.app.watch.LinkListener {
             override fun onBytes(bytes: ByteArray, count: Int) {
                 if (gen != generation) return
+                Log.i(TAG, "rx ${count}B: ${bytes.take(minOf(count, 24)).joinToString(" ") { "%02x".format(it) }}")
                 val units = parser.feed(bytes, count)
                 for (u in units) {
                     when (u.kind) {
