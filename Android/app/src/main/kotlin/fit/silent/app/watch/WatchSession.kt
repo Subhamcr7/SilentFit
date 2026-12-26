@@ -207,7 +207,7 @@ class WatchSession(
     }
 
     private val prefs get() = settings.value
-    private val atMode get() = atMode || settings.value.pairedWatch?.name?.contains("Vision") == true
+    private val atMode get() = settings.value.linkType == "at" || settings.value.pairedWatch?.name?.contains("Vision") == true
     val isConnected get() = _connection.value.isConnected
 
     private fun newLink(): WatchLink = when {
