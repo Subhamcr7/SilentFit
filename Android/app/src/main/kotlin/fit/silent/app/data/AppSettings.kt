@@ -10,6 +10,7 @@ data class PairedWatch(val name: String, val address: String)
 @Serializable
 data class AppSettings(
     val pairedWatch: PairedWatch? = null,
+    val linkType: String = "spp",
     /** Account id presented to the watch during binding; reuse the NoiseFit id to avoid a factory reset. */
     val accountId: String = "",
     val profile: UserProfile = UserProfile(),

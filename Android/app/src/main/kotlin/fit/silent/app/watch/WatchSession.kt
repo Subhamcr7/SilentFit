@@ -209,7 +209,11 @@ class WatchSession(
     private val prefs get() = settings.value
     val isConnected get() = _connection.value.isConnected
 
-    private fun newLink(): WatchLink = if (settings.value.demoMode) DemoLink() else SppLink(context)
+    private fun newLink(): WatchLink = when {
+        settings.value.demoMode -> DemoLink()
+        settings.value.linkType == "ble" -> BleLink(context)
+        else -> SppLink(context)
+    }
 
     // ================================================================ lifecycle
 
