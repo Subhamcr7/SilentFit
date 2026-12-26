@@ -40,7 +40,7 @@ android {
     }
     signingConfigs {
         create("stable") {
-            storeFile = rootProject.file("app/silentfit.keystore")
+            storeFile = rootProject.file("app/silentfit.signingkey")
             storePassword = "silentfit123"
             keyAlias = "silentfit"
             keyPassword = "silentfit123"
