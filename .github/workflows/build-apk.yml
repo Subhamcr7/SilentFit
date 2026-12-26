@@ -29,7 +29,7 @@ jobs:
         with:
           gradle-version: "9.4.1"
 
-      - name: Build APKs (github flavor: release + debug)
+      - name: Build APKs for github flavor
         working-directory: Android
         run: gradle --warning-mode none -x lint --console=plain assembleGithubRelease assembleGithubDebug
 
