@@ -207,6 +207,7 @@ class WatchSession(
     }
 
     private val prefs get() = settings.value
+    private val atMode get() = atMode || settings.value.pairedWatch?.name?.contains("Vision") == true
     val isConnected get() = _connection.value.isConnected
 
     private fun newLink(): WatchLink = when {
@@ -316,7 +317,7 @@ class WatchSession(
             override fun onBytes(bytes: ByteArray, count: Int) {
                 if (gen != generation) return
                 Log.i(TAG, "rx ${count}B: ${bytes.take(minOf(count, 24)).joinToString(" ") { "%02x".format(it) }}")
-                if (settings.value.linkType == "at") {
+                if (atMode) {
                     val line = bytes.decodeToString(0, count)
                     Log.i(TAG, "at-rx: \"$line\"")
                     if (line.contains("AT+BRSF", ignoreCase = true)) {
@@ -362,7 +363,7 @@ class WatchSession(
                 attempts = 0
                 connectedAt = System.currentTimeMillis()
                 startSender()
-                if (settings.value.linkType == "at") {
+                if (atMode) {
                     setPhase(LinkPhase.CONNECTED, "Connected (AT)")
                     atProbe()
                     return
@@ -479,7 +480,7 @@ class WatchSession(
     }
 
     private suspend fun transmit(c: BerryCommand) {
-        if (settings.value.linkType == "at") { log("AT: skip ${c.label}"); return }
+        if (atMode) { log("AT: skip ${c.label}"); return }
         if (!permits(c)) { log("blocked ${c.label}: not proven on this watch"); return }
         while (acks.tryReceive().isSuccess) Unit
         val frame = BerryFrame.encode(nextSerial, c.event, c.type, c.payload)
