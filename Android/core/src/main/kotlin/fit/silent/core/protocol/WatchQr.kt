@@ -20,6 +20,9 @@ object WatchQr {
             text.split('|').getOrNull(1)?.let(::add)
             Regex("(?i)MAC:\\s*([0-9a-f:\\-]{12,17})").find(text)?.groupValues?.get(1)?.let(::add)
             HEX12.find(text)?.value?.let(::add)
+            query(text, "radio")?.let { radio ->
+                Regex("(?i)([0-9a-f]{12})").findAll(radio).firstOrNull()?.groupValues?.get(1)?.let(::add)
+            }
         }
         return candidates.firstNotNullOfOrNull(::normalize)
     }
