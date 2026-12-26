@@ -317,7 +317,7 @@ class WatchSession(
                 if (gen != generation) return
                 Log.i(TAG, "rx ${count}B: ${bytes.take(minOf(count, 24)).joinToString(" ") { "%02x".format(it) }}")
                 if (settings.value.linkType == "at") {
-                    Log.i(TAG, "at-rx: \"${bytes.take(count).toString(Charsets.ISO_8859_1)}\"")
+                    Log.i(TAG, "at-rx: \"${bytes.decodeToString(0, count)}\"")
                     return
                 }
                 val units = parser.feed(bytes, count)
