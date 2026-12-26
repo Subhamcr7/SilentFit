@@ -21,7 +21,7 @@ import java.util.UUID
  * ```
  * service 16186f00-0000-1000-8000-00807f9b34fb
  *   16186f01   command read / notify   <- replies arrive here
- *   16186f02   command write           <- send commands here
+ *   16186f02   command write           <- send commands here (write-without-response)
  *   16186f03   activity data / notify  <- bulk file fragments
  * ```
  *
@@ -42,6 +42,9 @@ class BleLink(private val context: Context) : WatchLink {
     )
     private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
+    private var pendingNotifies = 0
+    private var ready = false
+
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt?, status: Int, newState: Int) {
             if (closing) return
@@ -54,42 +57,61 @@ class BleLink(private val context: Context) : WatchLink {
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt?, status: Int) {
+            if (closing) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 listener?.onState(LinkState.FAILED, "BLE service discovery failed ($status)")
                 runCatching { g?.close() }
                 return
             }
-            var ok = true
-            g?.getService(SERVICE_UUID)?.let { service ->
-                NOTIFY_UUIDS.forEach { uuid ->
-                    val ch = service.getCharacteristic(uuid)
-                    if (ch != null) {
-                        g.setCharacteristicNotification(ch, true)
-                        val cccd = ch.getDescriptor(CCCD_UUID)
-                        if (cccd != null) cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                    } else {
-                        ok = false
-                    }
+            val service = g?.getService(SERVICE_UUID)
+            if (service == null || service.getCharacteristic(WRITE_UUID) == null) {
+                listener?.onState(LinkState.FAILED, "BLE required service/characteristic missing")
+                runCatching { g?.close() }
+                return
+            }
+            pendingNotifies = NOTIFY_UUIDS.count { service.getCharacteristic(it) != null }
+            if (pendingNotifies == 0) {
+                markReady()
+                return
+            }
+            NOTIFY_UUIDS.forEach { uuid ->
+                val ch = service.getCharacteristic(uuid) ?: return@forEach
+                g.setCharacteristicNotification(ch, true)
+                val cccd = ch.getDescriptor(CCCD_UUID)
+                if (cccd != null) {
+                    cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    g.writeDescriptor(cccd)
+                } else {
+                    pendingNotifies--
                 }
-                val w = service.getCharacteristic(WRITE_UUID)
-                if (w == null) ok = false
-            } ?: run { ok = false }
+            }
+        }
 
-            if (!ok) {
-                listener?.onState(LinkState.FAILED, "BLE service configuration missing")
-            } else {
-                listener?.onState(LinkState.CONNECTED, "BLE connected")
+        override fun onDescriptorWrite(g: BluetoothGatt?, descriptor: BluetoothGattDescriptor?, status: Int) {
+            if (closing) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                listener?.onState(LinkState.FAILED, "BLE enable-notify failed")
+                return
+            }
+            if (pendingNotifies > 0) {
+                pendingNotifies--
+                if (pendingNotifies == 0) markReady()
             }
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt?, characteristic: BluetoothGattCharacteristic?) {
+            if (closing) return
             characteristic?.let { c ->
                 val data = c.value
                 if (data.isNotEmpty()) listener?.onBytes(data, data.size)
             }
         }
+    }
 
-        override fun onDescriptorWrite(g: BluetoothGatt?, descriptor: BluetoothGattDescriptor?, status: Int) = Unit
+    private fun markReady() {
+        if (ready) return
+        ready = true
+        listener?.onState(LinkState.CONNECTED, "BLE connected")
     }
 
     @Volatile private var listener: LinkListener? = null
@@ -98,6 +120,8 @@ class BleLink(private val context: Context) : WatchLink {
     override fun open(address: String, listener: LinkListener) {
         close()
         closing = false
+        ready = false
+        pendingNotifies = 0
         this.listener = listener
         listener.onState(LinkState.CONNECTING, "Connecting BLE")
         val adapter = adapter(context)
@@ -114,7 +138,10 @@ class BleLink(private val context: Context) : WatchLink {
             return
         }
         gatt = device.connectGatt(context, false, callback)
-        if (gatt == null) listener.onState(LinkState.FAILED, "BLE connect failed")
+        if (gatt == null) {
+            listener.onState(LinkState.FAILED, "BLE connect failed")
+            close()
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -124,6 +151,7 @@ class BleLink(private val context: Context) : WatchLink {
         return try {
             synchronized(writeLock) {
                 val ch = g.getService(SERVICE_UUID)?.getCharacteristic(WRITE_UUID) ?: return false
+                ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
                 ch.value = bytes
                 g.writeCharacteristic(ch)
             }
@@ -135,7 +163,6 @@ class BleLink(private val context: Context) : WatchLink {
 
     override fun close() {
         closing = true
-        listener = null
         val g = gatt
         gatt = null
         runCatching { g?.disconnect() }

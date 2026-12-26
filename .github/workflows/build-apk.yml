@@ -29,9 +29,9 @@ jobs:
         with:
           gradle-version: "9.4.1"
 
-      - name: Build release APK (github flavor)
+      - name: Build APKs (github flavor: release + debug)
         working-directory: Android
-        run: gradle --warning-mode none -x lint --console=plain assembleGithubRelease
+        run: gradle --warning-mode none -x lint --console=plain assembleGithubRelease assembleGithubDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
